@@ -1,0 +1,2 @@
+C:\Users\Mohd Shahid\Desktop\Dye-Cutting\dye-cutting\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\CMakeLists.txt
+C:\Users\Mohd Shahid\Desktop\Dye-Cutting\dye-cutting\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\GameActivity\CMakeLists.txt
