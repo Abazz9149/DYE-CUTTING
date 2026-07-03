@@ -29,6 +29,11 @@ public class AnimatorHelper : MonoBehaviour
     [Header("Animator Parameter")]
     public string liftBoolName = "IsTrollyUp";
 
+    public void SetBoolTrue(string name) => targetAnimator.SetBool(name, true);
+    public void SetBoolFalse(string name) => targetAnimator.SetBool(name, false);
+
+    public void SetBoolToggle(string name) => targetAnimator.SetBool(name, !targetAnimator.GetBool(name));
+
     // -----------------------------
     // UP
     // -----------------------------
