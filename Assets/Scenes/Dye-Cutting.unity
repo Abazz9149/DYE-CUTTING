@@ -1850,11 +1850,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1883230248363655243, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_InteractionLayers.m_Bits
-      value: 32769
+      value: 98305
       objectReference: {fileID: 0}
     - target: {fileID: 8877177980677234388, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_InteractionLayers.m_Bits
-      value: 32769
+      value: 98305
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4543,8 +4543,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 0, y: 0, z: 1}
   socket: {fileID: 597736382}
 --- !u!1 &608748507
 GameObject:
@@ -4990,8 +4990,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 0, y: 0, z: 1}
   socket: {fileID: 673496106}
 --- !u!1 &674755988
 GameObject:
@@ -6291,7 +6291,6 @@ MonoBehaviour:
   trolleyMover: {fileID: 2916171755467077877}
   trolleyHandle: {fileID: 9132916182975991076}
   handleSocket: {fileID: 180846671}
-  DyeMesh: {fileID: 1012122357}
   inspectionUI: {fileID: 1846668810}
   rotateDuration: 1
   craneAttachDistance: 2.6
@@ -7381,7 +7380,7 @@ MonoBehaviour:
   totalRotations: 3
   tightenDuration: 0.6
   travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 0, z: 1}
+  rotationAxis: {x: 0, y: 0, z: -1}
   socket: {fileID: 977516693}
 --- !u!1 &985224151
 GameObject:
@@ -8037,7 +8036,7 @@ Transform:
   m_GameObject: {fileID: 1012122357}
   serializedVersion: 2
   m_LocalRotation: {x: 0.5000002, y: 0.49999982, z: -0.4999999, w: 0.5000001}
-  m_LocalPosition: {x: -2.145616, y: 8.700243, z: 2.1415005}
+  m_LocalPosition: {x: -2.153, y: 7.923, z: 2.162}
   m_LocalScale: {x: -93.32549, y: -158.56396, z: -15.440008}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9275,8 +9274,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 0, y: 0, z: 1}
   socket: {fileID: 1219863676}
 --- !u!1 &1225438438
 GameObject:
@@ -10042,6 +10041,7 @@ GameObject:
   - component: {fileID: 1351755530}
   - component: {fileID: 1351755532}
   - component: {fileID: 1351755531}
+  - component: {fileID: 1351755533}
   m_Layer: 0
   m_Name: Dye
   m_TagString: Untagged
@@ -10132,7 +10132,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1351755527}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0ad34abafad169848a38072baa96cdb2, type: 3}
   m_Name: 
@@ -10282,6 +10282,18 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &1351755533
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1351755527}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3246f573e6e9abe46a6dc90792611505, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DyeDefaultState
 --- !u!1 &1382444987
 GameObject:
   m_ObjectHideFlags: 0
@@ -13700,8 +13712,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 0, y: 0, z: 1}
   socket: {fileID: 1998117188}
 --- !u!1 &2002944790
 GameObject:
@@ -16677,8 +16689,7 @@ Transform:
   m_LocalPosition: {x: -2.4956028, y: 1.155, z: -5.405}
   m_LocalScale: {x: 0.1, y: 0.1, z: 0.1}
   m_ConstrainProportionsScale: 1
-  m_Children:
-  - {fileID: 6645823805689950395}
+  m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
 --- !u!4 &543450653116954864
@@ -18610,7 +18621,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!1 &919132148572430922
 GameObject:
   m_ObjectHideFlags: 0
@@ -25928,10 +25939,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::XRTrolleyTileMover
   pathParent: {fileID: 1107959501}
+  audioSource: {fileID: 2916171755467077878}
   moveSpeed: 2
   rotationSpeed: 8
   returnSpeedMultiplier: 1.5
   returnRotationEuler: {x: 0, y: 180, z: 0}
+  dieTransferManager: {fileID: 814362235}
 --- !u!82 &2916171755467077878
 AudioSource:
   m_ObjectHideFlags: 0
@@ -27040,6 +27053,9 @@ MonoBehaviour:
   statusText: {fileID: 144547170}
   simultaneousWindow: 0.3
   animationDuration: 2
+  reattachDetectionDistance: 0.05
+  obstaclesToDisableAfterReattach:
+  - {fileID: 814362235}
 --- !u!23 &3150812021993445334
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -28511,9 +28527,9 @@ GameObject:
   - component: {fileID: 6645823806408700084}
   - component: {fileID: 5366159434608169664}
   - component: {fileID: 7202271456254073946}
-  - component: {fileID: 7202271456254073949}
   - component: {fileID: 7202271456254073950}
   - component: {fileID: 7202271456254073951}
+  - component: {fileID: 7202271456254073952}
   m_Layer: 0
   m_Name: Cylinder
   m_TagString: Untagged
@@ -41023,13 +41039,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3655000509539411082}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
-  m_LocalPosition: {x: -0, y: 2.1097963, z: 0}
-  m_LocalScale: {x: 9.091885, y: 9.091885, z: 204.20029}
+  m_LocalRotation: {x: -1, y: -0, z: -0, w: -0.000000119209275}
+  m_LocalPosition: {x: -2.4956028, y: 1.155, z: -5.6159797}
+  m_LocalScale: {x: 0.90918845, y: 0.9091889, z: 20.42004}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6738450969141491803}
-  m_Father: {fileID: 543450652584545633}
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &6645823806408700084
 Transform:
@@ -43791,28 +43807,6 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &7202271456254073949
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3655000508950586501}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ae1f59933bcf00b4a96780aa47ac8499, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::BoltSocket
-  bolt: {fileID: 6645823806408700084}
-  toolTag: WrenchTool
-  rotationSpeed: -100
-  totalRotationNeeded: 110
-  extractionDirection: {x: 0, y: 1, z: 0}
-  extractionDistance: 0.02
-  extractionSpeed: 0.02
-  audioSource: {fileID: 0}
-  screwingSound: {fileID: 0}
-  boltRemovedSound: {fileID: 0}
 --- !u!114 &7202271456254073950
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43827,7 +43821,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactors.XRSocketInteractor
   m_InteractionManager: {fileID: 0}
   m_InteractionLayers:
-    m_Bits: 2
+    m_Bits: 65536
   m_Handedness: 0
   m_AttachTransform: {fileID: 1562554077}
   m_KeepSelectedTargetValid: 1
@@ -43882,6 +43876,29 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.030360688, y: 0.030360678, z: 0.01869747}
   m_Center: {x: 0, y: 4.805058e-16, z: 0.019036569}
+--- !u!114 &7202271456254073952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3655000508950586501}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e63ac4ab3e014d44d966953359075454, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ToolSocket
+  bolt: {fileID: 6645823806408700084}
+  toolTag: WrenchTool
+  rotationSpeed: -100
+  totalRotationNeeded: 110
+  extractionDirection: {x: 0, y: 1, z: 0}
+  extractionDistance: 0.02
+  extractionSpeed: 0.02
+  allowReuse: 1
+  audioSource: {fileID: 0}
+  screwingSound: {fileID: 0}
+  boltRemovedSound: {fileID: 0}
 --- !u!33 &7223891824650556210
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -50446,7 +50463,7 @@ MonoBehaviour:
   - {fileID: 8487003661835269334}
   - {fileID: 8487003661835269334}
   m_InteractionLayers:
-    m_Bits: 3
+    m_Bits: 65536
   m_DistanceCalculationMode: 1
   m_SelectMode: 0
   m_FocusMode: 1
@@ -54774,6 +54791,7 @@ SceneRoots:
   - {fileID: 543450653205509667}
   - {fileID: 543450651597294958}
   - {fileID: 5181887239089929720}
+  - {fileID: 6645823805689950395}
   - {fileID: 543450652584545633}
   - {fileID: 174974851}
   - {fileID: 1060636328405412996}

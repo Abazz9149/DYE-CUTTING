@@ -1,0 +1,10 @@
+# ninja log v5
+73	2699	8047775604201699	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	d984ca3ef7c9db3b
+39	2719	8047775604221698	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	930b8e252e31dad7
+26	2746	8047775604685639	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	cc827b74a378d695
+90	2758	8047775604821605	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	83a9a376ec27143d
+13	2855	8047775605787159	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	306ec36a2741ecf7
+123	3029	8047775607570706	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	cc1b9a3e4aae098d
+54	3087	8047775608147477	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	41f770ffb8d3e543
+0	3239	8047775609619440	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	d2f50a108ea0df3b
+3240	3453	8047775611801490	C:/Users/sarvagya-institute/Desktop/Mustafa Unity Projects/Dye-Cutting/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/6r37423b/obj/arm64-v8a/libgame.so	3bf724cf4cfa8b74

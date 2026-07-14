@@ -44,16 +44,18 @@ public class DieTransferManager : MonoBehaviour
     public XRGrabInteractable trolleyHandle;
     public XRSocketInteractor handleSocket;
 
-    public GameObject DyeMesh;
     [Header("UI")]
     public GameObject inspectionUI;
 
     [Header("Animation")]
     public float rotateDuration = 1f;
 
-
     [Header("Crane Proximity")]
     public float craneAttachDistance = 2.6f;
+
+    [Header("Crane Attach Points")]
+    public Transform attachPointForDye;
+    public Transform attachPointForDyeComponent;
 
     private bool isBusy = false;
 
@@ -64,10 +66,6 @@ public class DieTransferManager : MonoBehaviour
     private bool _waitingForHandle = false;
     private System.Action _onHandleGrabbed;
 
-    [Header("Crane Attach Points")]
-    public Transform attachPointForDye;
-    public Transform attachPointForDyeComponent;
-
     // ─────────────────────────────────────────────
     // INIT
     // ─────────────────────────────────────────────
@@ -77,24 +75,15 @@ public class DieTransferManager : MonoBehaviour
         var interactionManager = FindFirstObjectByType<XRInteractionManager>();
 
         if (craneSocket != null && craneSocket.interactionManager == null)
-        {
             craneSocket.interactionManager = interactionManager;
-            Debug.Log("craneSocket interactionManager auto-assigned.");
-        }
 
         var oldDieGrab = oldDie.GetComponent<XRGrabInteractable>();
         if (oldDieGrab != null && oldDieGrab.interactionManager == null)
-        {
             oldDieGrab.interactionManager = interactionManager;
-            Debug.Log("oldDie XRGrabInteractable interactionManager auto-assigned.");
-        }
 
         var dyeComponentGrab = dyeComponent.GetComponent<XRGrabInteractable>();
         if (dyeComponentGrab != null && dyeComponentGrab.interactionManager == null)
-        {
             dyeComponentGrab.interactionManager = interactionManager;
-            Debug.Log("dyeComponent XRGrabInteractable interactionManager auto-assigned.");
-        }
 
         if (machineSocket != null && machineSocket.interactionManager == null)
             machineSocket.interactionManager = interactionManager;
@@ -110,6 +99,7 @@ public class DieTransferManager : MonoBehaviour
 
         FreezeDie(oldDie);
 
+        // DyeComponent — kinematic at start, physics disabled
         Rigidbody rbDye = dyeComponent.GetComponent<Rigidbody>();
         if (rbDye != null)
         {
@@ -124,19 +114,23 @@ public class DieTransferManager : MonoBehaviour
         if (inspectionUI != null)
             inspectionUI.SetActive(false);
 
+        // Crane socket locked at start
         SetSocketLayer(craneSocket, "Locked");
 
+        // Handle events
         if (trolleyHandle != null)
             trolleyHandle.selectEntered.AddListener(OnHandleGrabbed);
 
         if (handleSocket != null)
             handleSocket.selectEntered.AddListener(OnHandleSnapped);
 
+        // Crane socket event
         if (craneSocket != null)
             craneSocket.selectEntered.AddListener(OnCraneSocketAttached);
 
+        // DyeComponentSocket hover event
         if (dyeComponentSocket != null)
-            dyeComponentSocket.hoverEntered.AddListener(OnDyeComponentSocketAttached);
+            dyeComponentSocket.hoverEntered.AddListener(OnDyeComponentSocketHover);
 
         Debug.Log($"oldDie start position: {oldDie.position}");
         Debug.Log($"dyeComponent start position: {dyeComponent.position}");
@@ -144,18 +138,73 @@ public class DieTransferManager : MonoBehaviour
 
     private void Update()
     {
+        // Step 4: Crane picks up Die from trolley (auto — no button press)
+        // Step 4: Crane picks up Die from trolley
         if (currentState == DieProcessState.OldDieOnTrolleyWaitingCrane)
         {
             float dist = Vector3.Distance(craneSocket.attachTransform.position, oldDie.position);
 
             if (dist <= craneAttachDistance && !craneSocket.hasSelection)
             {
-                Debug.Log($"Crane reached threshold distance ({dist}) — force attaching Dye.");
+                Debug.Log($"Crane threshold reached ({dist}) — attaching Dye from trolley.");
 
-                // Release oldDie from trolley FIRST
+                // State pehle change karo
+                currentState = DieProcessState.OldDieOnCrane;
+
                 ForceReleaseSocket(trolleySocket);
+                craneSocket.attachTransform = attachPointForDye;
+                ForceAttachToCrane(oldDie);
 
-                ForceAttachToCraneSocket(oldDie);
+                // Table socket enable karo
+                SetSocketLayer(tableSocket, "OLD-DYE");
+            }
+        }
+
+        // Step 6: Crane picks up DyeComponent from table (auto — no button press)
+        if (currentState == DieProcessState.DyeComponentOnCrane)
+        {
+            float dist = Vector3.Distance(craneSocket.attachTransform.position, dyeComponent.position);
+
+            if (dist <= craneAttachDistance && !craneSocket.hasSelection)
+            {
+                Debug.Log($"Crane threshold reached ({dist}) — attaching DyeComponent.");
+                craneSocket.attachTransform = attachPointForDyeComponent;
+                ForceAttachToCrane(dyeComponent);
+            }
+        }
+
+        // Step 10: Crane picks up Die from table
+        if (currentState == DieProcessState.DyeComponentOnSocket)
+        {
+            float dist = Vector3.Distance(craneSocket.attachTransform.position, oldDie.position);
+
+            if (dist <= craneAttachDistance && !craneSocket.hasSelection)
+            {
+                Debug.Log($"Crane threshold reached ({dist}) — attaching Dye from table.");
+
+                currentState = DieProcessState.OldDieBackOnCrane;
+
+                ForceReleaseSocket(tableSocket);
+                craneSocket.attachTransform = attachPointForDye;
+
+                // Freeze oldDie grab enable karo
+                var grab = oldDie.GetComponent<XRGrabInteractable>();
+                if (grab != null)
+                {
+                    grab.enabled = true;
+                    Debug.Log($"oldDie grab enabled: {grab.enabled}");
+                }
+
+                Rigidbody rb = oldDie.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.isKinematic = false;
+                    Debug.Log($"oldDie isKinematic: {rb.isKinematic}");
+                }
+
+                ForceAttachToCrane(oldDie);
+
+                SetSocketLayer(trolleySocket, "OLD-DYE");
             }
         }
     }
@@ -211,27 +260,6 @@ public class DieTransferManager : MonoBehaviour
                     Debug.LogWarning($"Trolley must be at tile 6. Currently: {trolleyMover.CurrentTileIndex}");
                 break;
 
-            // STEP 4: Trolley at tile 0 → enable crane pickup
-            case DieProcessState.OldDieOnTrolley:
-                if (trolleyMover.CurrentTileIndex == 0)
-                {
-                    Debug.Log("Die sits on trolley. Bring crane to pick it up.");
-                    currentState = DieProcessState.OldDieOnTrolleyWaitingCrane;
-
-                    var grab = oldDie.GetComponent<XRGrabInteractable>();
-                    if (grab != null)
-                        grab.enabled = true;
-
-                    Rigidbody rb = oldDie.GetComponent<Rigidbody>();
-                    if (rb != null)
-                        rb.isKinematic = false;
-
-                    SetSocketLayer(craneSocket, "OLD-DYE");
-                }
-                else
-                    Debug.LogWarning($"Trolley must be at tile 0. Currently: {trolleyMover.CurrentTileIndex}");
-                break;
-
             // STEP 12: Trolley → Machine (handle-driven)
             case DieProcessState.OldDieBackOnTrolley:
                 if (trolleyMover.CurrentTileIndex == 6)
@@ -257,9 +285,37 @@ public class DieTransferManager : MonoBehaviour
     }
 
     // ─────────────────────────────────────────────
+    // CALLED BY XRTrolleyTileMover
+    // ─────────────────────────────────────────────
+
+    // Called when trolley reaches tile 0
+    public void OnTrolleyReachedTile0()
+    {
+        if (currentState != DieProcessState.OldDieOnTrolley) return;
+
+        Debug.Log("Trolley reached tile 0 — enabling crane pickup automatically.");
+
+        currentState = DieProcessState.OldDieOnTrolleyWaitingCrane;
+
+        // Enable oldDie grab so crane can pick it up
+        var grab = oldDie.GetComponent<XRGrabInteractable>();
+        if (grab != null)
+            grab.enabled = true;
+
+        Rigidbody rb = oldDie.GetComponent<Rigidbody>();
+        if (rb != null)
+            rb.isKinematic = false;
+
+        SetSocketLayer(craneSocket, "OLD-DYE");
+
+        Debug.Log("Crane ready — bring crane near Dye to auto-attach.");
+    }
+
+    // ─────────────────────────────────────────────
     // COROUTINES (Handle-driven)
     // ─────────────────────────────────────────────
 
+    // STEP 2: Machine → Trolley (tile 6)
     private IEnumerator OldDie_MachineToTrolley()
     {
         isBusy = true;
@@ -283,6 +339,7 @@ public class DieTransferManager : MonoBehaviour
         isBusy = false;
     }
 
+    // STEP 12: Trolley → Machine (tile 6)
     private IEnumerator OldDie_TrolleyToMachine()
     {
         isBusy = true;
@@ -297,7 +354,7 @@ public class DieTransferManager : MonoBehaviour
         SetSocketLayer(machineSocket, "OLD-DYE");
 
         yield return Rotate90Y(oldDie);
-        trolleySocket.gameObject.SetActive(false);
+
         AttachDieToSocket(oldDie, machineSocket);
 
         currentState = DieProcessState.OldDieInMachineAgain;
@@ -307,61 +364,25 @@ public class DieTransferManager : MonoBehaviour
     }
 
     // ─────────────────────────────────────────────
-    // CRANE SOCKET EVENTS (Strips) — oldDie AND dyeComponent
+    // CRANE SOCKET EVENTS
     // ─────────────────────────────────────────────
-
     private void OnCraneSocketAttached(SelectEnterEventArgs args)
     {
         GameObject attachedObj = args.interactableObject.transform.gameObject;
 
         Debug.Log($"[OnCraneSocketAttached] FIRED! Object: {attachedObj.name} | State: {currentState}");
 
-        // CASE A: oldDie attached to crane from trolley (Step 5)
-        if (attachedObj.transform == oldDie && currentState == DieProcessState.OldDieOnTrolleyWaitingCrane)
-        {
-            Debug.Log("Crane picked up oldDie from trolley.");
-
-            // Switch attach point to Dye's point
-            craneSocket.attachTransform = attachPointForDye;
-
-            _oldDieFollowing = false;
-            _oldDieFollowSocket = null;
-
-            ForceReleaseSocket(trolleySocket);
-
-            currentState = DieProcessState.OldDieOnCrane;
-
-            SetSocketLayer(tableSocket, "OLD-DYE");
-        }
-        // CASE B: oldDie attached to crane from table (Step 9)
-        else if (attachedObj.transform == oldDie && currentState == DieProcessState.DyeComponentOnSocket)
-        {
-            Debug.Log("Crane picked up oldDie from table.");
-
-            // Switch attach point to Dye's point
-            craneSocket.attachTransform = attachPointForDye;
-
-            _oldDieFollowing = false;
-            _oldDieFollowSocket = null;
-
-            ForceReleaseSocket(tableSocket);
-
-            currentState = DieProcessState.OldDieBackOnCrane;
-
-            SetSocketLayer(trolleySocket, "OLD-DYE");
-        }
-        // CASE C: dyeComponent attached to crane (Step 5, after die touches table)
-        else if (attachedObj.transform == dyeComponent && currentState == DieProcessState.DyeComponentOnCrane)
+        // CASE C: dyeComponent attached to crane (Step 6)
+        if (attachedObj.transform == dyeComponent &&
+            currentState == DieProcessState.DyeComponentOnCrane)
         {
             Debug.Log("Crane picked up dyeComponent.");
-
-            // Switch attach point to Dye-Component's point
             craneSocket.attachTransform = attachPointForDyeComponent;
-
             currentState = DieProcessState.DyeComponentCleaning;
         }
     }
-    // Called when oldDie touches tableSocket while carried by crane (Step 6)
+
+    // Called when oldDie touches tableSocket (Step 5)
     public void OnOldDieTouchedTable(HoverEnterEventArgs args)
     {
         Debug.Log($"[OnOldDieTouchedTable] FIRED! State: {currentState}");
@@ -376,6 +397,7 @@ public class DieTransferManager : MonoBehaviour
 
         currentState = DieProcessState.DyeComponentOnCrane;
 
+        // Enable DyeComponent physics so crane can pick it up
         Rigidbody rbDye = dyeComponent.GetComponent<Rigidbody>();
         if (rbDye != null)
             rbDye.isKinematic = false;
@@ -383,18 +405,19 @@ public class DieTransferManager : MonoBehaviour
         SetSocketLayer(dyeComponentSocket, "Locked");
         SetSocketLayer(craneSocket, "DYE-COMPONENT");
 
-        Debug.Log("State → DyeComponentOnCrane. Crane will auto-pick dyeComponent.");
+        Debug.Log("State → DyeComponentOnCrane. Crane will auto-pick DyeComponent.");
     }
 
-    // Called when oldDie touches trolleySocket while carried by crane (Step 10)
+    // Called when oldDie touches trolleySocket (Step 10)
     public void OnOldDieTouchedTrolley(HoverEnterEventArgs args)
     {
+        Debug.Log($"[OnOldDieTouchedTrolley] FIRED! State: {currentState}");
+
         if (currentState != DieProcessState.OldDieBackOnCrane) return;
 
         Debug.Log("OldDie touched trolley — releasing from crane, attaching to trolley.");
 
         ForceReleaseSocket(craneSocket);
-        // craneSocket.gameObject.SetActive(false);
 
         AttachDieToSocket(oldDie, trolleySocket);
 
@@ -437,7 +460,7 @@ public class DieTransferManager : MonoBehaviour
             return;
         }
 
-        Debug.Log("Inspection passed — bring dyeComponent to DyeComponentSocket via crane.");
+        Debug.Log("Inspection passed.");
 
         if (inspectionUI != null)
             inspectionUI.SetActive(false);
@@ -449,26 +472,22 @@ public class DieTransferManager : MonoBehaviour
     }
 
     // ─────────────────────────────────────────────
-    // DyeComponentSocket attach → enables oldDie pickup by crane (Step 9)
+    // DyeComponentSocket hover → release crane
     // ─────────────────────────────────────────────
 
-    private void OnDyeComponentSocketAttached(HoverEnterEventArgs args)
+    private void OnDyeComponentSocketHover(HoverEnterEventArgs args)
     {
-
         if (currentState != DieProcessState.DyeComponentOnSocket) return;
 
-        Debug.Log("dyeComponent attached to DyeComponentSocket — releasing crane, enabling oldDie pickup.");
+        Debug.Log("DyeComponentSocket hover — releasing crane so component can snap.");
 
         ForceReleaseSocket(craneSocket);
 
         Rigidbody rbDye = dyeComponent.GetComponent<Rigidbody>();
         if (rbDye != null)
-            rbDye.isKinematic = true;
+            rbDye.isKinematic = false;
 
         SetSocketLayer(craneSocket, "OLD-DYE");
-        DyeMesh.gameObject.SetActive(true);
-        dyeComponent.gameObject.SetActive(false);
-        tableSocket.gameObject.SetActive(false);
 
         Debug.Log("Crane ready — bring oldDie from table to trolley.");
     }
@@ -508,8 +527,8 @@ public class DieTransferManager : MonoBehaviour
 
     private void AttachDieToSocket(Transform obj, XRSocketInteractor socket)
     {
-        // FreezeDie(obj);
-        // obj.SetParent(null, true);
+        FreezeDie(obj);
+        obj.SetParent(null, true);
 
         obj.position = socket.attachTransform.position;
         obj.rotation = socket.attachTransform.rotation;
@@ -530,30 +549,23 @@ public class DieTransferManager : MonoBehaviour
         socket.interactionLayers = InteractionLayerMask.GetMask(layerName);
     }
 
-    private void ForceAttachToCraneSocket(Transform obj)
+    private void ForceAttachToCrane(Transform obj)
     {
         var grab = obj.GetComponent<XRGrabInteractable>();
         if (grab == null)
         {
-            Debug.LogWarning($"{obj.name} has no XRGrabInteractable — cannot force attach.");
+            Debug.LogWarning($"{obj.name} has no XRGrabInteractable.");
             return;
         }
-
-        Debug.Log($"grab.interactionManager: {grab.interactionManager}");
-        Debug.Log($"craneSocket.interactionManager: {craneSocket.interactionManager}");
-        Debug.Log($"Same manager: {grab.interactionManager == craneSocket.interactionManager}");
 
         var interactionManager = craneSocket.interactionManager;
         if (interactionManager == null)
         {
-            Debug.LogWarning("craneSocket has no interactionManager assigned.");
+            Debug.LogWarning("craneSocket has no interactionManager.");
             return;
         }
 
         interactionManager.SelectEnter(craneSocket, (IXRSelectInteractable)grab);
-
-        Debug.Log($"After SelectEnter — craneSocket.hasSelection: {craneSocket.hasSelection}");
-        Debug.Log($"After SelectEnter — grab.isSelected: {grab.isSelected}");
 
         Debug.Log($"Force attached {obj.name} to craneSocket.");
     }
