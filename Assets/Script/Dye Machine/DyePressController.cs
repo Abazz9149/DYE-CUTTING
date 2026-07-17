@@ -10,21 +10,22 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// <summary>
 /// DyePressController — Dye Press Machine (XRI)
 ///
-/// SAME-DYE REUSE FLOW (only one physical dye object exists):
+/// OPERATING LOOP (fully automatic, repeats forever):
 /// ┌──────────────────────────────────────────────────────────────────────┐
-/// │ CYCLE 1                                                              │
-/// │  Both buttons pressed  →  IsDyeOn=true,  IsPushOn=true               │
-/// │  Animation plays / jogs down then back up (see MACHINE MODE below)  │
-/// │  Player manually removes the SAME dye from the socket                │
-/// │  Player re-inserts the SAME dye back into the socket                 │
-/// │  Socket event → forces IsDyeOn=true again (fresh cycle start)       │
-/// │                                                                      │
-/// │ CYCLE 2                                                              │
-/// │  Both buttons pressed  →  IsPushOn=true (IsDyeOn already true)      │
-/// │  Animation plays / jogs down then back up again                     │
-/// │  Full RESET (single button) → IsPushOn=false, IsDyeOn=false         │
-/// │  (Idle again — ready for another re-socket + Cycle 1)               │
+/// │  Idle                                                                │
+/// │   → Both buttons pressed  →  IsDyeOn=true, IsPushOn=true            │
+/// │   → Animation plays / jogs down then back up (0°→180°→360°),        │
+/// │     see MACHINE MODE below for SINGLE vs INCH                       │
+/// │   → On completion → AUTO RESET: IsPushOn=false, IsDyeOn=false       │
+/// │   → Back to Idle, automatically — ready to push again immediately.  │
+/// │     No button press and no dye remove/re-insert needed in between.  │
 /// └──────────────────────────────────────────────────────────────────────┘
+///
+///  The single button is NOT part of this loop — it's just an optional
+///  manual reset (e.g. to stop early), and does nothing while a stroke is
+///  actively running. The dye socket is only relevant for identifying
+///  which physical dye object to animate (see dyeAnimator); it doesn't
+///  gate the push/reset loop.
 ///
 /// MACHINE MODE (default: SINGLE):
 ///  Player can flip between two operating modes with a physical switch
@@ -46,9 +47,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 ///              triggers the ENTIRE stroke (0°→180°→360°) automatically —
 ///              no need to keep holding, just press once and let go.
 ///
-///  Both modes correctly repeat for Cycle 2 and beyond — once a stroke
-///  finishes (angle wraps back to 0) the machine is ready for another
-///  identical press-to-run, same as the very first cycle.
+///  Both modes repeat identically every time — once a stroke finishes
+///  (angle wraps back to 0) the machine auto-resets and is immediately
+///  ready for another identical press-to-run, forever.
 ///
 /// MACHINE / DYE ANGLE:
 ///  A single float (0–360, "_dyeAngle") represents one full press stroke,
@@ -75,9 +76,10 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 ///     Dye Socket         → Select Entered
 ///     Mode Toggle Button → Select Entered
 ///     No manual Inspector event wiring is required for these.
-///  5. Only ONE dye object exists — it gets removed and re-socketed by the
-///     player between cycles. OnDyeSocketed() always force-sets IsDyeOn=true
-///     on select-enter, regardless of which/whose dye object it is.
+///  5. The dye stays socketed the whole time — no remove/re-insert needed
+///     between pushes. OnDyeSocketed() just tracks which physical dye
+///     object to animate (updates dyeAnimator), useful if the dye is
+///     placed for the first time or swapped for a different one later.
 ///  6. Buttons and objects are NEVER hidden.
 ///
 /// PRECISE ANGLE ↔ ANIMATION SYNC (IMPORTANT):
@@ -220,20 +222,16 @@ public class DyePressController : MonoBehaviour
 
     private enum MachineState
     {
-        Idle,               // Ready for Cycle 1
-        Animating,          // Cycle 1 running (INCH jog in progress OR SINGLE hold in progress)
-        WaitingForNewDye,   // Pusher fully back up — player removes & re-inserts same dye
-        DyeReplaced,        // Dye re-socketed (IsDyeOn=true again) — ready for Cycle 2
-        AnimatingSecond,    // Cycle 2 running
-        WaitingForReset     // Cycle 2 done — single button does the final full reset
+        Idle,       // Ready — waiting for a push
+        Animating   // Full stroke in progress (INCH jog or SINGLE auto-play); auto-resets to Idle on completion
     }
 
     private MachineState _state = MachineState.Idle;
 
-    // True once the player has physically removed & re-inserted the dye one
-    // time. After that, every future cycle skips WaitingForNewDye entirely —
-    // the same dye just keeps getting reused automatically.
-    private bool _initialReattachDone = false;
+    // True once obstacle scripts (see obstaclesToDisableAfterReattach) have
+    // been disabled after the dye was confirmed in the socket. Just avoids
+    // re-checking distance every frame forever once it's already handled.
+    private bool _obstaclesDisabled = false;
 
     // ──────────────────────────────────────────────
     // Simultaneous Button Tracking
@@ -302,12 +300,14 @@ public class DyePressController : MonoBehaviour
     private void Update()
     {
         // FALLBACK: some external flows (e.g. DieTransferManager.AttachDieToSocket)
-        // re-place the dye onto the socket by directly writing transform.position,
+        // place the dye onto the socket by directly writing transform.position,
         // never going through interactionManager.SelectEnter — so dyeSocket's
-        // selectEntered event never fires and we'd get stuck in WaitingForNewDye
-        // forever. Poll distance instead, same pattern DieTransferManager itself
-        // uses for its crane pickup checks.
-        if (_state == MachineState.WaitingForNewDye && dyeAnimator != null && dyeSocket != null)
+        // selectEntered event never fires and the obstacle-disabling step below
+        // would never run. Poll distance instead, same pattern DieTransferManager
+        // itself uses for its crane pickup checks. Stops polling for good once
+        // obstacles are confirmed disabled — this is unrelated to the push/reset
+        // loop, purely about detecting "the dye is physically in the socket".
+        if (!_obstaclesDisabled && dyeAnimator != null && dyeSocket != null)
         {
             // If this socket's own "Attach Transform" field was never assigned in
             // the Inspector, XRSocketInteractor.attachTransform can be null — fall
@@ -319,13 +319,13 @@ public class DyePressController : MonoBehaviour
             // Throttled debug log so we can see live distance values without spam.
             if (Time.time - _lastReattachDebugLogTime > 1f)
             {
-                Debug.Log($"[DyePress] Waiting for re-socket… dist to '{socketAttach.name}': {dist:F3} (threshold {reattachDetectionDistance:F3})");
+                Debug.Log($"[DyePress] Checking dye socket position… dist to '{socketAttach.name}': {dist:F3} (threshold {reattachDetectionDistance:F3})");
                 _lastReattachDebugLogTime = Time.time;
             }
 
             if (dist <= reattachDetectionDistance)
             {
-                Debug.Log($"[DyePress] Dye detected back at socket via position check (dist: {dist:F3}).");
+                Debug.Log($"[DyePress] Dye detected at socket via position check (dist: {dist:F3}).");
                 ProcessDyeResocketed();
             }
         }
@@ -339,7 +339,7 @@ public class DyePressController : MonoBehaviour
     {
         // Only allow switching mode while nothing is mid-stroke — avoids
         // yanking the animation logic out from under a running cycle.
-        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced)
+        if (_state != MachineState.Idle)
         {
             Debug.Log($"[DyePress] Mode toggle ignored — machine busy (state: {_state}).");
             return;
@@ -429,7 +429,7 @@ public class DyePressController : MonoBehaviour
 
         // Already mid-cycle — the running coroutine reads _buttonAHeld/_buttonBHeld
         // directly every frame, so nothing else to do here.
-        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced) return;
+        if (_state != MachineState.Idle) return;
 
         if (_buttonBHeld && (Time.time - _buttonBPressTime) <= simultaneousWindow)
             OnBothButtonsPressed();
@@ -445,7 +445,7 @@ public class DyePressController : MonoBehaviour
         _buttonBHeld = true;
         _buttonBPressTime = Time.time;
 
-        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced) return;
+        if (_state != MachineState.Idle) return;
 
         if (_buttonAHeld && (Time.time - _buttonAPressTime) <= simultaneousWindow)
             OnBothButtonsPressed();
@@ -462,13 +462,12 @@ public class DyePressController : MonoBehaviour
 
     private void OnBothButtonsPressed()
     {
-        bool isCycle2 = (_state == MachineState.DyeReplaced);
-        if (_state != MachineState.Idle && !isCycle2) return;
+        if (_state != MachineState.Idle) return;
 
         if (currentMode == MachineMode.Inch)
-            StartCoroutine(RunInchCycle(isCycle2));
+            StartCoroutine(RunInchCycle());
         else
-            StartCoroutine(RunSingleCycle(isCycle2));
+            StartCoroutine(RunSingleCycle());
     }
 
     // ──────────────────────────────────────────────
@@ -484,14 +483,14 @@ public class DyePressController : MonoBehaviour
     /// automatically even without holding (matches the point-of-no-return
     /// idea, just for INCH's up-stroke).
     /// </summary>
-    private IEnumerator RunInchCycle(bool isCycle2)
+    private IEnumerator RunInchCycle()
     {
-        _state = isCycle2 ? MachineState.AnimatingSecond : MachineState.Animating;
+        _state = MachineState.Animating;
         _inchDescending = true;
-        Debug.Log(isCycle2 ? "[DyePress] INCH CYCLE 2 started." : "[DyePress] INCH CYCLE 1 started.");
-        if (statusText != null) statusText.text = isCycle2 ? "Cycle 2 (INCH) — hold/press to move" : "Cycle 1 (INCH) — hold/press to move";
+        Debug.Log("[DyePress] INCH cycle started.");
+        if (statusText != null) statusText.text = "Running (INCH) — hold/press to move";
 
-        if (!isCycle2) SetDyeOn(true);
+        SetDyeOn(true);
         SetPushOn(true);
 
         float speed = ANGLE_BOTTOM / animationDuration; // deg/sec while actively moving
@@ -530,7 +529,7 @@ public class DyePressController : MonoBehaviour
 
         _dyeAngle = ANGLE_INIT;
         UpdateAngleDisplay();
-        ResolveCycleComplete(isCycle2);
+        ResolveCycleComplete();
     }
 
     // ──────────────────────────────────────────────
@@ -542,48 +541,42 @@ public class DyePressController : MonoBehaviour
     /// (0°→180°→360°) automatically. No need to keep holding — press once
     /// and let go, the machine finishes the whole cycle on its own.
     /// </summary>
-    private IEnumerator RunSingleCycle(bool isCycle2)
+    private IEnumerator RunSingleCycle()
     {
-        _state = isCycle2 ? MachineState.AnimatingSecond : MachineState.Animating;
-        Debug.Log(isCycle2 ? "[DyePress] SINGLE CYCLE 2 — auto-play, no hold needed." : "[DyePress] SINGLE CYCLE 1 — auto-play, no hold needed.");
-        if (statusText != null) statusText.text = isCycle2 ? "Cycle 2 running (SINGLE)" : "Cycle 1 running (SINGLE)";
+        _state = MachineState.Animating;
+        Debug.Log("[DyePress] SINGLE cycle — auto-play, no hold needed.");
+        if (statusText != null) statusText.text = "Running (SINGLE)";
 
-        if (!isCycle2) SetDyeOn(true);
+        SetDyeOn(true);
         SetPushOn(true);
 
         yield return StartCoroutine(AnimateAngle(ANGLE_INIT, ANGLE_BOTTOM, animationDuration));
 
         SetPushOn(false); // flip bool at the bottom for compatibility — visuals already at 180° via scrubbing
-        if (statusText != null) statusText.text = $"{(isCycle2 ? "Cycle 2" : "Cycle 1")} — returning";
+        if (statusText != null) statusText.text = "Returning";
 
         yield return StartCoroutine(AnimateAngle(ANGLE_BOTTOM, ANGLE_FULL_CYCLE, animationDuration));
 
         _dyeAngle = ANGLE_INIT;
         UpdateAngleDisplay();
-        ResolveCycleComplete(isCycle2);
+        ResolveCycleComplete();
     }
 
-    /// <summary>Shared "full stroke just completed" resolution — same outcome for both INCH and SINGLE.</summary>
-    private void ResolveCycleComplete(bool isCycle2)
+    /// <summary>
+    /// Shared "full stroke just completed" resolution — same outcome for
+    /// both INCH and SINGLE, and identical every single time: turn both
+    /// bools off and go straight back to Idle, ready for the next push.
+    /// </summary>
+    private void ResolveCycleComplete()
     {
-        Debug.Log("[DyePress] Full stroke complete, pusher back up.");
-
-        if (isCycle2)
-        {
-            _state = MachineState.WaitingForReset;
-            if (statusText != null) statusText.text = "Cycle 2 complete — press SINGLE button to reset";
-        }
-        else if (!_initialReattachDone)
-        {
-            _state = MachineState.WaitingForNewDye;
-            if (statusText != null) statusText.text = "Cycle 1 complete — remove & re-insert dye";
-        }
-        else
-        {
-            SetDyeOn(true);
-            _state = MachineState.DyeReplaced;
-            if (statusText != null) statusText.text = "Cycle 1 complete — ready for Cycle 2";
-        }
+        Debug.Log("[DyePress] Full stroke complete — auto-resetting (IsPushOn=false). Ready to push again.");
+        SetPushOn(false);
+        // NOTE: intentionally NOT calling SetDyeOn(false) here — the dye stays
+        // socketed and visible between cycles (see class doc). Toggling
+        // IsDyeOn off was causing the dye to disappear every time the pusher
+        // finished its up-stroke.
+        _state = MachineState.Idle;
+        if (statusText != null) statusText.text = "Idle — ready to push again";
     }
 
     // ──────────────────────────────────────────────
@@ -591,26 +584,26 @@ public class DyePressController : MonoBehaviour
     // ──────────────────────────────────────────────
 
     /// <summary>
-    /// By the time the machine reaches WaitingForReset, the pusher is
-    /// already fully back up (INCH finished jogging up, or SINGLE
-    /// auto-returned) — this button's only remaining job is the FINAL
-    /// reset: turn the dye off too, so the same dye can be removed and a
-    /// fresh Cycle 1 can begin later.
+    /// Every stroke now resets itself automatically the instant it completes
+    /// (see ResolveCycleComplete), so this button is no longer required for
+    /// normal operation. It's kept as an optional manual reset — e.g. if the
+    /// player wants to stop early — and is ignored while a stroke is
+    /// actively in progress so it can't yank the bools out from under a
+    /// running coroutine.
     /// </summary>
     public void OnSingleButtonPressed()
     {
-        if (_state == MachineState.WaitingForReset)
+        if (_state == MachineState.Animating)
         {
-            Debug.Log("[DyePress] RESET — IsPushOn=false + IsDyeOn=false.");
-            SetPushOn(false);
-            SetDyeOn(false);
-            _state = MachineState.Idle;
-            if (statusText != null) statusText.text = "Idle";
+            Debug.Log("[DyePress] Single button ignored — stroke in progress.");
+            return;
         }
-        else
-        {
-            Debug.Log($"[DyePress] Single button ignored — state: {_state}");
-        }
+
+        Debug.Log("[DyePress] Manual RESET — IsPushOn=false.");
+        SetPushOn(false);
+        // Same as ResolveCycleComplete — leave IsDyeOn alone, dye stays visible.
+        _state = MachineState.Idle;
+        if (statusText != null) statusText.text = "Idle";
     }
 
     // ──────────────────────────────────────────────
@@ -618,10 +611,10 @@ public class DyePressController : MonoBehaviour
     // ──────────────────────────────────────────────
 
     /// <summary>
-    /// Fired by XRSocketInteractor.selectEntered when the dye object is
-    /// (re)placed. Always force-sets IsDyeOn=true — this is what lets the
-    /// SAME physical dye be reused cycle after cycle, since we never rely
-    /// on any prefab's default Animator state.
+    /// Fired by XRSocketInteractor.selectEntered when a dye object is
+    /// placed. Just tracks which physical dye object to animate (updates
+    /// dyeAnimator) and clears any obstacle scripts that would otherwise
+    /// fight the animation — it no longer gates the push/reset loop.
     /// </summary>
     public void OnDyeSocketed(SelectEnterEventArgs args)
     {
@@ -630,27 +623,19 @@ public class DyePressController : MonoBehaviour
     }
 
     /// <summary>
-    /// Shared logic for "the dye is back in the socket, ready for Cycle 2".
+    /// Shared logic for "the dye is confirmed physically in the socket".
     /// Called both from the real XRI selectEntered event (OnDyeSocketed) and
     /// from the Update() position-poll fallback, since some external attach
-    /// flows never trigger a real XRI select.
+    /// flows never trigger a real XRI select. Just handles obstacle cleanup —
+    /// unrelated to the push/reset state machine.
     /// </summary>
     private void ProcessDyeResocketed()
     {
-        if (dyeAnimator != null)
-            dyeAnimator.SetBool(PARAM_IS_DYE_ON, true);
-        else
-            Debug.LogError("[DyePress] dyeAnimator missing — cannot force IsDyeOn!");
+        if (_obstaclesDisabled) return;
 
-        if (_state == MachineState.WaitingForNewDye)
-        {
-            Debug.Log("[DyePress] Dye re-socketed — IsDyeOn forced true. Ready for Cycle 2.");
-            _state = MachineState.DyeReplaced;
-            _initialReattachDone = true;
-            if (statusText != null) statusText.text = "Dye re-socketed";
-
-            DisableObstacles();
-        }
+        Debug.Log("[DyePress] Dye confirmed in socket.");
+        DisableObstacles();
+        _obstaclesDisabled = true;
     }
 
     /// <summary>
@@ -680,12 +665,33 @@ public class DyePressController : MonoBehaviour
             if (found != null)
             {
                 dyeAnimator = found;
+                DisableDyeRootMotion();
                 Debug.Log($"[DyePress] dyeAnimator → {mb.gameObject.name}");
             }
             else
             {
                 Debug.LogWarning("[DyePress] Socketed object has no Animator!");
             }
+        }
+    }
+
+    /// <summary>
+    /// Root motion is the classic cause of a socketed object silently
+    /// drifting/walking away from its intended position while an animation
+    /// clip plays — the clip's own translation curves push the transform in
+    /// world space instead of staying pinned to the socket. Since the dye is
+    /// meant to stay physically locked in the machine, force this off.
+    /// If dyeDownStateName/dyeUpStateName are also left unset, strongly
+    /// consider setting them (see class doc) so the dye's Animator is fully
+    /// frame-locked to _dyeAngle like the pusher, instead of free-running.
+    /// </summary>
+    private void DisableDyeRootMotion()
+    {
+        if (dyeAnimator == null) return;
+        if (dyeAnimator.applyRootMotion)
+        {
+            Debug.LogWarning("[DyePress] dyeAnimator had Apply Root Motion enabled — disabling it. This was likely why the dye drifted away from the socket mid-stroke.");
+            dyeAnimator.applyRootMotion = false;
         }
     }
 
@@ -718,6 +724,7 @@ public class DyePressController : MonoBehaviour
         if (statusText != null) statusText.text = "Idle";
         if (pusherAnimator == null) Debug.LogError("[DyePress] Missing: pusherAnimator");
         if (dyeAnimator == null) Debug.LogWarning("[DyePress] dyeAnimator not set at Start — OK if the dye is placed via socket at runtime.");
+        else DisableDyeRootMotion();
         if (dualButtonA == null) Debug.LogError("[DyePress] Missing: dualButtonA");
         if (dualButtonB == null) Debug.LogError("[DyePress] Missing: dualButtonB");
         if (singleButton == null) Debug.LogError("[DyePress] Missing: singleButton");
