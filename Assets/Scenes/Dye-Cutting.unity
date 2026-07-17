@@ -7422,7 +7422,6 @@ MonoBehaviour:
   trolleyHandle: {fileID: 9132916182975991076}
   handleSocket: {fileID: 180846671}
   inspectionUI: {fileID: 1846668810}
-  rotateDuration: 1
   craneAttachDistance: 2.6
   attachPointForDye: {fileID: 1005942848}
   attachPointForDyeComponent: {fileID: 683911940}
@@ -48936,8 +48935,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1.0728185, z: 1}
-  m_Center: {x: 1.0347383e-15, y: -0.036406618, z: 1.8148248e-15}
+  m_Size: {x: 1, y: 0.4289145, z: 0.46872312}
+  m_Center: {x: 2.42154e-15, y: -0.110232644, z: -0.012516143}
 --- !u!1 &7612716162850080172
 GameObject:
   m_ObjectHideFlags: 0
