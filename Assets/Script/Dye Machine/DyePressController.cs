@@ -2,6 +2,7 @@ using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
@@ -25,23 +26,29 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// │  (Idle again — ready for another re-socket + Cycle 1)               │
 /// └──────────────────────────────────────────────────────────────────────┘
 ///
-/// MACHINE MODE (NEW):
+/// MACHINE MODE (default: SINGLE):
 ///  Player can flip between two operating modes with a physical switch
-///  (modeToggleButton), matching the real panel's INCH / SINGLE labels.
+///  (modeToggleButton). If that switch has its own flip animation, assign
+///  modeSwitchAnimator too — its bool param "IsSingleMode" is kept in sync
+///  automatically (true = Single position, false = Inch position).
 ///
-///   • INCH   — Step / jog mode. The animation only advances ONE STEP each
-///              time the player presses both dual buttons together — press,
-///              release, press again, etc. ("one by one"). The pusher moves
-///              down a little more with every press until it reaches 180°
-///              (fully down). Once at 180°, further presses now jog it back
-///              UP (180°→360°) the same way, one press at a time, until it's
-///              fully back up. Nothing moves while no press is happening —
-///              the animation is essentially paused between presses.
+///   • INCH   — Continuous WHILE HELD. The angle only advances while both
+///              dual buttons are actively held down — a quick tap moves it
+///              a little ("one by one press"), holding keeps it moving
+///              continuously (0°→180°→360°). Releasing simply PAUSES the
+///              machine exactly where it is (no reverse) — press/hold again
+///              to keep going from there. Once past 184° on the way up, the
+///              rest of the stroke finishes automatically even without
+///              holding (mirrors a real point-of-no-return, just for the
+///              up-stroke).
 ///
-///   • SINGLE — Hold-to-run. Pressing the dual buttons together starts BOTH
-///              the dye and pusher animation AT THE SAME TIME, and they run
-///              continuously WHILE both buttons stay held (no repeated
-///              pressing needed). See the point-of-no-return note below.
+///   • SINGLE — One press, full auto-play. A single dual-button press
+///              triggers the ENTIRE stroke (0°→180°→360°) automatically —
+///              no need to keep holding, just press once and let go.
+///
+///  Both modes correctly repeat for Cycle 2 and beyond — once a stroke
+///  finishes (angle wraps back to 0) the machine is ready for another
+///  identical press-to-run, same as the very first cycle.
 ///
 /// MACHINE / DYE ANGLE:
 ///  A single float (0–360, "_dyeAngle") represents one full press stroke,
@@ -52,20 +59,10 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 ///    180 → 360     → pusher travelling back up (angle keeps counting 181…360)
 ///    360           → back to fully up → wraps back to 0, ready for next cycle
 ///
-///  SAFETY / "POINT OF NO RETURN" (SINGLE mode only — INCH has no hold to
-///  release, so this doesn't apply there):
-///    While descending (angle < 180) in SINGLE mode, if the player releases
-///    either dual button BEFORE the angle passes ~183° (a few degrees past
-///    bottom — the point past which the mechanism can no longer reverse),
-///    the pusher immediately reverses back up (safety stop). Once past that
-///    point, the return stroke (180→360) completes automatically even
-///    without the buttons held.
-///
 ///  The live angle is shown on angleDisplayText (assign the panel's digital
-///  readout here) and broadcast via onAngleChanged / onAngleChanged01 (0–360
-///  and 0–1 respectively) so a radial UI (e.g. a Canvas > Loader > Fill
-///  Image with Image Type = Filled) can bind fillAmount directly to
-///  onAngleChanged01 without any extra script.
+///  readout here), drives circularFillImage.fillAmount directly (0-1), and
+///  broadcasts via onAngleChanged / onAngleChanged01 (0–360 and 0–1
+///  respectively) for anything else that wants to bind to it.
 ///
 /// INSPECTOR SETUP:
 ///  1. Attach this script to an empty GameObject (e.g. "DyePressController").
@@ -127,11 +124,14 @@ public class DyePressController : MonoBehaviour
     public XRSimpleInteractable singleButton;
 
     [Header("Machine Mode")]
-    [Tooltip("Physical switch/button the player interacts with to flip between INCH and SINGLE mode. Optional — leave empty if you don't want a physical toggle yet.")]
+    [Tooltip("Physical switch/button the player interacts with to flip between INCH and SINGLE mode.")]
     public XRSimpleInteractable modeToggleButton;
 
-    [Tooltip("Starting/current machine mode. Matches the panel's INCH / SINGLE labels.")]
-    public MachineMode currentMode = MachineMode.Inch;
+    [Tooltip("Optional Animator on the mode toggle switch object itself, if it has its own bool-driven flip animation (e.g. a lever moving between INCH/SINGLE positions). Bool param: 'IsSingleMode' (true = Single position, false = Inch position).")]
+    public Animator modeSwitchAnimator;
+
+    [Tooltip("Starting/current machine mode. Matches the panel's INCH / SINGLE labels. Defaults to Single.")]
+    public MachineMode currentMode = MachineMode.Single;
 
     [Tooltip("Digital panel text that shows the current mode name (e.g. 'INCH' or 'SINGLE'). Optional.")]
     public TextMeshProUGUI modeDisplayText;
@@ -139,10 +139,12 @@ public class DyePressController : MonoBehaviour
     [Tooltip("Digital panel text that shows the live dye/pusher angle (0-360) while the machine runs. Optional.")]
     public TextMeshProUGUI angleDisplayText;
 
-    [Header("INCH Mode Settings")]
-    [Tooltip("How long (seconds) the animation advances per dual-button press in INCH mode — the 'step' size. Smaller = more presses needed to complete the full stroke.")]
-    [Range(0.02f, 1f)]
-    public float inchStepDuration = 0.15f;
+    [Tooltip("Optional circular/radial UI Image (Image Type = Filled) whose fillAmount is driven directly by the angle, mapped 0-360 → 0-1.")]
+    public Image circularFillImage;
+
+    // NOTE: INCH mode speed is the same as SINGLE's (180° / animationDuration
+    // deg/sec, see "Timing" below) — it just runs while both buttons are
+    // held rather than to completion on its own.
 
     [Header("Animator State Names (precise scrubbing — fixes angle drift)")]
     [Tooltip("EXACT state name (not the bool param) in the Pusher Animator Controller for the DOWN stroke. normalizedTime 0 = fully up, 1 = fully down (180°). Check your Animator window and update this if it doesn't match.")]
@@ -198,6 +200,7 @@ public class DyePressController : MonoBehaviour
 
     private const string PARAM_IS_PUSH_ON = "IsPushOn";
     private const string PARAM_IS_DYE_ON = "IsDyeOn";
+    private const string PARAM_IS_SINGLE_MODE = "IsSingleMode";
 
     // ──────────────────────────────────────────────
     // Dye / Machine Angle Constants
@@ -206,7 +209,7 @@ public class DyePressController : MonoBehaviour
     private const float ANGLE_INIT = 0f;
     private const float ANGLE_BOTTOM = 180f;      // fully down
     private const float ANGLE_FULL_CYCLE = 360f;  // fully back up
-    private const float POINT_OF_NO_RETURN = 183f; // just past bottom — can't reverse past this (SINGLE mode only)
+    private const float INCH_UP_AUTO_CONTINUE_ANGLE = 184f; // INCH: past this, the up-stroke finishes on its own, no more presses needed
 
     private float _dyeAngle = ANGLE_INIT;
     public float CurrentDyeAngle => _dyeAngle;
@@ -236,18 +239,19 @@ public class DyePressController : MonoBehaviour
     // Simultaneous Button Tracking
     // ──────────────────────────────────────────────
 
-    private bool _buttonAPressed = false;
-    private bool _buttonBPressed = false;
-    private Coroutine _simultaneousCoroutine;
+    // Timestamp-based check (no artificial wait) — when one button is
+    // pressed, if the other was pressed within simultaneousWindow seconds,
+    // it counts as a simultaneous dual-button press and reacts immediately.
+    private float _buttonAPressTime = -999f;
+    private float _buttonBPressTime = -999f;
 
-    // Continuous hold-tracking — needed for SINGLE mode's "keep both buttons
-    // held or it reverses" safety behaviour.
+    // Continuous hold-tracking — both INCH (continuous jog while held,
+    // pauses on release) and SINGLE (trigger once, auto-plays) read this.
     private bool _buttonAHeld = false;
     private bool _buttonBHeld = false;
 
     // INCH jog tracking
     private bool _inchDescending = true;   // true = still heading toward 180°, false = heading toward 360°
-    private bool _inchStepRunning = false; // ignore extra presses while a step is mid-animation
 
     // ──────────────────────────────────────────────
     // Lifecycle
@@ -255,6 +259,7 @@ public class DyePressController : MonoBehaviour
 
     private void Start()
     {
+        Debug.Log("Mode: " + currentMode);
         ValidateSetup();
 
         if (dualButtonA != null)
@@ -348,6 +353,7 @@ public class DyePressController : MonoBehaviour
     private void UpdateModeDisplay()
     {
         if (modeDisplayText != null) modeDisplayText.text = currentMode.ToString().ToUpper();
+        if (modeSwitchAnimator != null) modeSwitchAnimator.SetBool(PARAM_IS_SINGLE_MODE, currentMode == MachineMode.Single);
     }
 
     // ──────────────────────────────────────────────
@@ -362,6 +368,8 @@ public class DyePressController : MonoBehaviour
         // dependency on Unity's own transition blending, so no drift.
         ScrubAnimatorToAngle(pusherAnimator, pusherDownStateName, pusherUpStateName, _dyeAngle);
         ScrubAnimatorToAngle(dyeAnimator, dyeDownStateName, dyeUpStateName, _dyeAngle);
+
+        if (circularFillImage != null) circularFillImage.fillAmount = _dyeAngle / ANGLE_FULL_CYCLE;
 
         onAngleChanged?.Invoke(_dyeAngle);
         onAngleChanged01?.Invoke(_dyeAngle / ANGLE_FULL_CYCLE);
@@ -417,17 +425,14 @@ public class DyePressController : MonoBehaviour
     public void OnDualButtonAPressed()
     {
         _buttonAHeld = true;
+        _buttonAPressTime = Time.time;
 
-        bool midInchJog = currentMode == MachineMode.Inch &&
-                           (_state == MachineState.Animating || _state == MachineState.AnimatingSecond);
+        // Already mid-cycle — the running coroutine reads _buttonAHeld/_buttonBHeld
+        // directly every frame, so nothing else to do here.
+        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced) return;
 
-        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced && !midInchJog)
-        {
-            Debug.Log($"[DyePress] Dual A ignored — state: {_state}");
-            return;
-        }
-        _buttonAPressed = true;
-        TryStartSimultaneousCheck();
+        if (_buttonBHeld && (Time.time - _buttonBPressTime) <= simultaneousWindow)
+            OnBothButtonsPressed();
     }
 
     public void OnDualButtonAReleased()
@@ -438,44 +443,17 @@ public class DyePressController : MonoBehaviour
     public void OnDualButtonBPressed()
     {
         _buttonBHeld = true;
+        _buttonBPressTime = Time.time;
 
-        bool midInchJog = currentMode == MachineMode.Inch &&
-                           (_state == MachineState.Animating || _state == MachineState.AnimatingSecond);
+        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced) return;
 
-        if (_state != MachineState.Idle && _state != MachineState.DyeReplaced && !midInchJog)
-        {
-            Debug.Log($"[DyePress] Dual B ignored — state: {_state}");
-            return;
-        }
-        _buttonBPressed = true;
-        TryStartSimultaneousCheck();
+        if (_buttonAHeld && (Time.time - _buttonAPressTime) <= simultaneousWindow)
+            OnBothButtonsPressed();
     }
 
     public void OnDualButtonBReleased()
     {
         _buttonBHeld = false;
-    }
-
-    private void TryStartSimultaneousCheck()
-    {
-        if (_simultaneousCoroutine == null)
-            _simultaneousCoroutine = StartCoroutine(SimultaneousCheckCoroutine());
-    }
-
-    private IEnumerator SimultaneousCheckCoroutine()
-    {
-        yield return new WaitForSeconds(simultaneousWindow);
-
-        if (_buttonAPressed && _buttonBPressed)
-        {
-            OnBothButtonsPressed();
-            _buttonAPressed = false;
-            _buttonBPressed = false;
-        }
-        else
-            Debug.Log("[DyePress] Not simultaneous — ignoring.");
-
-        _simultaneousCoroutine = null;
     }
 
     // ──────────────────────────────────────────────
@@ -484,151 +462,111 @@ public class DyePressController : MonoBehaviour
 
     private void OnBothButtonsPressed()
     {
-        // Mid-cycle press in INCH mode = one more jog step, not a new cycle.
-        if (currentMode == MachineMode.Inch &&
-            (_state == MachineState.Animating || _state == MachineState.AnimatingSecond))
-        {
-            AdvanceInchStep();
-            return;
-        }
-
         bool isCycle2 = (_state == MachineState.DyeReplaced);
         if (_state != MachineState.Idle && !isCycle2) return;
 
         if (currentMode == MachineMode.Inch)
-            StartInchCycle(isCycle2);
+            StartCoroutine(RunInchCycle(isCycle2));
         else
             StartCoroutine(RunSingleCycle(isCycle2));
     }
 
     // ──────────────────────────────────────────────
-    // INCH MODE — step/jog on every press
+    // INCH MODE — continuous while held, pauses on release
     // ──────────────────────────────────────────────
 
-    private void StartInchCycle(bool isCycle2)
+    /// <summary>
+    /// INCH MODE — the angle only advances WHILE both dual buttons are held.
+    /// A quick tap moves it a little ("one by one press"); holding keeps it
+    /// moving continuously (0°→180°→360°) until released, at which point it
+    /// simply PAUSES right where it is (no reverse) until pressed again.
+    /// Once past 184° on the way up, the rest of the stroke finishes
+    /// automatically even without holding (matches the point-of-no-return
+    /// idea, just for INCH's up-stroke).
+    /// </summary>
+    private IEnumerator RunInchCycle(bool isCycle2)
     {
         _state = isCycle2 ? MachineState.AnimatingSecond : MachineState.Animating;
         _inchDescending = true;
-        Debug.Log(isCycle2 ? "[DyePress] INCH CYCLE 2 started — jog with dual buttons." : "[DyePress] INCH CYCLE 1 started — jog with dual buttons.");
-        if (statusText != null) statusText.text = isCycle2 ? "Cycle 2 (INCH) — press to jog down" : "Cycle 1 (INCH) — press to jog down";
+        Debug.Log(isCycle2 ? "[DyePress] INCH CYCLE 2 started." : "[DyePress] INCH CYCLE 1 started.");
+        if (statusText != null) statusText.text = isCycle2 ? "Cycle 2 (INCH) — hold/press to move" : "Cycle 1 (INCH) — hold/press to move";
 
         if (!isCycle2) SetDyeOn(true);
         SetPushOn(true);
 
-        // Consume the very press that started this cycle as the FIRST jog step.
-        AdvanceInchStep();
-    }
+        float speed = ANGLE_BOTTOM / animationDuration; // deg/sec while actively moving
+        bool wasMoving = true;
 
-    private void AdvanceInchStep()
-    {
-        if (_inchStepRunning) return; // ignore presses while a step is already animating
-        StartCoroutine(InchStepRoutine());
-    }
-
-    private IEnumerator InchStepRoutine()
-    {
-        _inchStepRunning = true;
-
-        float speed = ANGLE_BOTTOM / animationDuration; // deg/sec at full animator speed
-        float stepDegrees = speed * inchStepDuration;
-
-        float target = _inchDescending
-            ? Mathf.Min(_dyeAngle + stepDegrees, ANGLE_BOTTOM)
-            : Mathf.Min(_dyeAngle + stepDegrees, ANGLE_FULL_CYCLE);
-
-        // AnimateAngle → UpdateAngleDisplay scrubs the animator(s) directly
-        // to match _dyeAngle every frame, so no manual speed toggling needed.
-        yield return StartCoroutine(AnimateAngle(_dyeAngle, target, inchStepDuration));
-
-        _inchStepRunning = false;
-
-        if (_inchDescending && _dyeAngle >= ANGLE_BOTTOM)
+        while (_dyeAngle < ANGLE_FULL_CYCLE)
         {
-            // Reached the bottom — flip direction. Further presses now jog it back UP.
-            Debug.Log("[DyePress] INCH — bottom reached (180°). Further presses jog it back up.");
-            _inchDescending = false;
-            SetPushOn(false); // trigger the reverse transition, but it stays paused (speed=0) until the next press
-            if (statusText != null) statusText.text = "At bottom (180°) — press to jog back up";
-        }
-        else if (!_inchDescending && _dyeAngle >= ANGLE_FULL_CYCLE)
-        {
-            // Full stroke complete — wrap back to 0 and resolve exactly like SINGLE mode does.
-            _dyeAngle = ANGLE_INIT;
-            UpdateAngleDisplay();
-            Debug.Log("[DyePress] INCH — full stroke complete, pusher back up.");
+            bool held = _buttonAHeld && _buttonBHeld;
+            bool pastAutoContinue = !_inchDescending && _dyeAngle > INCH_UP_AUTO_CONTINUE_ANGLE;
 
-            bool isCycle2 = (_state == MachineState.AnimatingSecond);
+            if (held || pastAutoContinue)
+            {
+                if (!wasMoving && statusText != null)
+                    statusText.text = _inchDescending ? "Moving down…" : "Moving up…";
+                wasMoving = true;
 
-            if (isCycle2)
-            {
-                _state = MachineState.WaitingForReset;
-                if (statusText != null) statusText.text = "Cycle 2 complete — press SINGLE button to reset";
+                _dyeAngle = Mathf.Min(_dyeAngle + speed * Time.deltaTime, ANGLE_FULL_CYCLE);
+                UpdateAngleDisplay();
+
+                if (_inchDescending && _dyeAngle >= ANGLE_BOTTOM)
+                {
+                    _inchDescending = false;
+                    SetPushOn(false); // flip bool for compatibility — visuals already scrubbed to the angle
+                    Debug.Log("[DyePress] INCH — bottom reached (180°). Continues up if still held (or auto-continues past 184°).");
+                }
             }
-            else if (!_initialReattachDone)
+            else if (wasMoving)
             {
-                _state = MachineState.WaitingForNewDye;
-                if (statusText != null) statusText.text = "Cycle 1 complete — remove & re-insert dye";
+                wasMoving = false;
+                Debug.Log("[DyePress] INCH — buttons released, paused.");
+                if (statusText != null) statusText.text = "Paused — hold/press both buttons to continue";
             }
-            else
-            {
-                SetDyeOn(true);
-                _state = MachineState.DyeReplaced;
-                if (statusText != null) statusText.text = "Cycle 1 complete — ready for Cycle 2";
-            }
+
+            yield return null;
         }
-        else
-        {
-            if (statusText != null) statusText.text = _inchDescending ? "Jogging down — press to continue" : "Jogging up — press to continue";
-        }
+
+        _dyeAngle = ANGLE_INIT;
+        UpdateAngleDisplay();
+        ResolveCycleComplete(isCycle2);
     }
 
     // ──────────────────────────────────────────────
-    // SINGLE MODE — hold-to-run
+    // SINGLE MODE — one press, full auto-play
     // ──────────────────────────────────────────────
 
     /// <summary>
-    /// SINGLE MODE — hold-to-run. Dye + pusher animate together, and only
-    /// keep going WHILE both dual buttons stay held. Releasing before the
-    /// angle passes the point-of-no-return (~183°) reverses the pusher back
-    /// up immediately (safety stop). Once past that point, the return
-    /// stroke (180°→360°) always completes automatically.
+    /// SINGLE MODE — one dual-button press triggers the ENTIRE stroke
+    /// (0°→180°→360°) automatically. No need to keep holding — press once
+    /// and let go, the machine finishes the whole cycle on its own.
     /// </summary>
     private IEnumerator RunSingleCycle(bool isCycle2)
     {
         _state = isCycle2 ? MachineState.AnimatingSecond : MachineState.Animating;
-        Debug.Log(isCycle2 ? "[DyePress] SINGLE CYCLE 2 — dye+pusher together" : "[DyePress] SINGLE CYCLE 1 — dye+pusher together");
+        Debug.Log(isCycle2 ? "[DyePress] SINGLE CYCLE 2 — auto-play, no hold needed." : "[DyePress] SINGLE CYCLE 1 — auto-play, no hold needed.");
         if (statusText != null) statusText.text = isCycle2 ? "Cycle 2 running (SINGLE)" : "Cycle 1 running (SINGLE)";
 
         if (!isCycle2) SetDyeOn(true);
         SetPushOn(true);
 
-        float speed = ANGLE_BOTTOM / animationDuration; // degrees per second
+        yield return StartCoroutine(AnimateAngle(ANGLE_INIT, ANGLE_BOTTOM, animationDuration));
 
-        // ── Phase 1: descend 0° → 180°, gated by both buttons staying held ──
-        while (_dyeAngle < ANGLE_BOTTOM)
-        {
-            bool stillHeld = _buttonAHeld && _buttonBHeld;
+        SetPushOn(false); // flip bool at the bottom for compatibility — visuals already at 180° via scrubbing
+        if (statusText != null) statusText.text = $"{(isCycle2 ? "Cycle 2" : "Cycle 1")} — returning";
 
-            if (!stillHeld && _dyeAngle < POINT_OF_NO_RETURN)
-            {
-                yield return StartCoroutine(SafetyReverse(isCycle2));
-                yield break;
-            }
-
-            _dyeAngle = Mathf.Min(_dyeAngle + speed * Time.deltaTime, ANGLE_BOTTOM);
-            UpdateAngleDisplay();
-            yield return null;
-        }
-
-        // ── Past the point of no return — return stroke (180°→360°) completes
-        //    automatically now, no button hold required. ──
-        Debug.Log("[DyePress] SINGLE — bottom reached, auto-returning.");
-        if (statusText != null) statusText.text = $"{(isCycle2 ? "Cycle 2" : "Cycle 1")} — auto-returning";
         yield return StartCoroutine(AnimateAngle(ANGLE_BOTTOM, ANGLE_FULL_CYCLE, animationDuration));
+
         _dyeAngle = ANGLE_INIT;
         UpdateAngleDisplay();
+        ResolveCycleComplete(isCycle2);
+    }
 
-        SetPushOn(false);
+    /// <summary>Shared "full stroke just completed" resolution — same outcome for both INCH and SINGLE.</summary>
+    private void ResolveCycleComplete(bool isCycle2)
+    {
+        Debug.Log("[DyePress] Full stroke complete, pusher back up.");
 
         if (isCycle2)
         {
@@ -645,36 +583,6 @@ public class DyePressController : MonoBehaviour
             SetDyeOn(true);
             _state = MachineState.DyeReplaced;
             if (statusText != null) statusText.text = "Cycle 1 complete — ready for Cycle 2";
-        }
-    }
-
-    /// <summary>SINGLE mode safety abort — buttons released before the point of no return, so the pusher reverses straight back to the top (angle → 0).</summary>
-    private IEnumerator SafetyReverse(bool isCycle2)
-    {
-        Debug.Log("[DyePress] SINGLE — SAFETY STOP: buttons released before point-of-no-return. Reversing.");
-        if (statusText != null) statusText.text = "SAFETY STOP — buttons released, reversing";
-
-        float speed = ANGLE_BOTTOM / animationDuration;
-        while (_dyeAngle > ANGLE_INIT)
-        {
-            _dyeAngle = Mathf.Max(_dyeAngle - speed * Time.deltaTime, ANGLE_INIT);
-            UpdateAngleDisplay();
-            yield return null;
-        }
-
-        SetPushOn(false);
-
-        if (isCycle2)
-        {
-            // Same dye stays socketed/on — just back to "ready for Cycle 2".
-            _state = MachineState.DyeReplaced;
-            if (statusText != null) statusText.text = "Ready for Cycle 2 (safety stop)";
-        }
-        else
-        {
-            SetDyeOn(false);
-            _state = MachineState.Idle;
-            if (statusText != null) statusText.text = "Idle (safety stop)";
         }
     }
 

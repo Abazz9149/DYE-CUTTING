@@ -1,0 +1,2 @@
+D:\Sarvagya XR\DYE-CUTTING\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\CMakeLists.txt
+D:\Sarvagya XR\DYE-CUTTING\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\GameActivity\CMakeLists.txt
