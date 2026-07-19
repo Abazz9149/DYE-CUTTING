@@ -1663,8 +1663,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 1, y: 1, z: 1}
   socket: {fileID: 173546865}
 --- !u!1 &174974850
 GameObject:
@@ -4275,8 +4275,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 1, y: 1, z: 1}
   socket: {fileID: 486159761}
 --- !u!1 &489829510
 GameObject:
@@ -4636,8 +4636,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 1, y: 1, z: 1}
   socket: {fileID: 515705676}
 --- !u!1 &515948774
 GameObject:
@@ -11233,8 +11233,8 @@ MonoBehaviour:
   travelDistance: 0.03
   totalRotations: 3
   tightenDuration: 0.6
-  travelAxis: {x: 0, y: -1, z: 0}
-  rotationAxis: {x: 0, y: 1, z: 0}
+  travelAxis: {x: 0, y: 0, z: 0}
+  rotationAxis: {x: 1, y: 1, z: 1}
   socket: {fileID: 1235557241}
 --- !u!1 &1238482314
 GameObject:
