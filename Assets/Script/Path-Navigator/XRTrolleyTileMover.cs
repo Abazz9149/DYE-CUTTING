@@ -8,6 +8,7 @@ public class XRTrolleyTileMover : MonoBehaviour
     [Header("Path")]
     public Transform pathParent;
     public AudioSource audioSource;
+    public GameObject sirenLight;
 
     [Header("Movement")]
     public float moveSpeed             = 2f;
@@ -28,6 +29,8 @@ public class XRTrolleyTileMover : MonoBehaviour
     public int  CurrentTileIndex => currentTileIndex;
     public bool IsMoving         => isMoving;
 
+    private Coroutine sirenCoroutine;
+
     private void Awake()
     {
         foreach (Transform tile in pathParent)
@@ -36,6 +39,8 @@ public class XRTrolleyTileMover : MonoBehaviour
 
     private void Start()
     {
+        sirenLight.SetActive(false);
+        
         if (pathTiles.Count > 0)
             transform.position = pathTiles[0].position;
     }
@@ -63,8 +68,27 @@ public class XRTrolleyTileMover : MonoBehaviour
         isReturning = true;
         isMoving    = false;
         Debug.Log("Trolley reached tile 6.");
+        // blink siren light on/off until trolley returns to tile 0
+        // sirenLight.SetActive(true);
+        sirenCoroutine = StartCoroutine(BlinkSiren());
         audioSource.Play();
+        
     }
+
+    private IEnumerator BlinkSiren()
+{
+    while (currentTileIndex != 0) // Replace with your trolley tile variable
+    {
+        sirenLight.SetActive(true);
+        yield return new WaitForSeconds(0.5f);
+
+        sirenLight.SetActive(false);
+        yield return new WaitForSeconds(0.5f);
+    }
+
+    // Ensure the siren is off when the trolley reaches tile 0
+    sirenLight.SetActive(false);
+}
 
     private IEnumerator MoveBackward()
     {
@@ -81,7 +105,8 @@ public class XRTrolleyTileMover : MonoBehaviour
         isReturning = false;
         isMoving    = false;
         Debug.Log("Trolley reached tile 0.");
-
+        sirenLight.SetActive(false);
+        StopCoroutine(sirenCoroutine);
         // Notify DieTransferManager — trolley tile 0 pe pohonchi
         if (dieTransferManager != null)
             dieTransferManager.OnTrolleyReachedTile0();
