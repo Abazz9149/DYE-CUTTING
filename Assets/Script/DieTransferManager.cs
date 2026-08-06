@@ -606,7 +606,7 @@ public class DieTransferManager : MonoBehaviour
     {
         elapsed += Time.deltaTime;
         float t = Mathf.Clamp01(elapsed / rotateDuration);
-        float smoothT = Mathf.SmoothStep(0f, 5f, t); // ease-in-out
+        float smoothT = Mathf.SmoothStep(0f, 1f, t); // ease-in-out
         target.position = Vector3.Lerp(startPos, endPos, smoothT);
         yield return null;
     }
